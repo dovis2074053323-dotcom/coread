@@ -15,6 +15,6 @@ test('iframe invitation protocol carries only bookId and keeps a pending load pa
   assert.match(source, /pendingBookIdRef\.current = bookId/);
   assert.match(source, /openRequestBookIdRef\.current === bookId/);
   assert.match(source, /findBookById\(latestBooks, pendingBookId\)/);
-  assert.match(source, /toast\('这本书已不在书架'\)/);
+  assert.equal(source.match(/setError\('This one is no longer on the shelf\.'\)/g).length, 2);
   assert.doesNotMatch(source, /e\.data\.(?:page|progress|char_offset)/);
 });

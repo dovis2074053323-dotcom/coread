@@ -671,3 +671,27 @@ test('reports stale backend code and restarts only under a supervisor', async ()
   assert.equal(restarted.body.started_at, startedAt.toISOString());
   assert.equal(restarts, 1);
 });
+
+test('hands out the latest underlined passages, one book after another, with their whole threads', async () => {
+  const shelf = [];
+  for (const title of ['First threads fixture', 'Second threads fixture']) {
+    const { body } = await request('POST', '/v1/books', { title, content: 'alpha words\n\nbeta words\n\ngamma words' });
+    shelf.push(body.book_id);
+  }
+  const [first, second] = shelf;
+  const write = async (book, fields) => (await request('POST', `/v1/books/${book}/comment`, { paragraph_idx: 0, from_who: 'vv', ...fields })).body.id;
+  const older = await write(first, { selected_text: 'alpha', content: 'older line' });
+  const newer = await write(first, { selected_text: 'words', content: 'newer line' });
+  const other = await write(second, { selected_text: 'alpha', content: 'other book' });
+  await write(second, { content: 'no line under anything' });
+  const reply = await write(first, { content: 'answer', from_who: 'cc', reply_to: newer });
+  const deeper = await write(first, { content: 'answer to the answer', reply_to: reply });
+
+  const mine = async (query = '') => (await request('GET', `/v1/threads${query}`)).body.threads.filter(thread => shelf.includes(thread.book_id));
+  const threads = await mine();
+  assert.deepEqual(threads.map(thread => thread.id), [other, newer, older]);
+  assert.equal(threads[1].title, 'First threads fixture');
+  assert.equal(threads[1].selected_text, 'words');
+  assert.deepEqual(threads[1].notes.map(note => [note.id, note.from_who]), [[newer, 'vv'], [reply, 'cc'], [deeper, 'vv']]);
+  assert.deepEqual((await mine('?per_book=1')).map(thread => thread.id), [other, newer]);
+});

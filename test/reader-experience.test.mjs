@@ -3,72 +3,67 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { unreadReplies } from '../web/reply-poll.mjs';
 
-const readerSource = readFileSync(new URL('../web/StudyApp.tsx', import.meta.url), 'utf8');
-const indexSource = readFileSync(new URL('../web/index.html', import.meta.url), 'utf8');
+const read = (name) => readFileSync(new URL(`../web/${name}`, import.meta.url), 'utf8');
+const [reader, sheet, panels, style, index] = ['StudyApp.tsx', 'PageSheet.tsx', 'Panels.tsx', 'paper.css', 'index.html'].map(read);
 
-test('annotation focus is detached from the reader scroller and prevents browser auto-scroll', () => {
-  assert.doesNotMatch(readerSource, /autoFocus/);
-  assert.doesNotMatch(readerSource, /scrollIntoView\s*\(/);
-  assert.match(readerSource, /focus\(\{ preventScroll: true \}\)/);
-  assert.match(readerSource, /bottom: 'calc\(20px \+ var\(--keyboard-inset, 0px\)\)'/);
-  assert.match(readerSource, /overflowAnchor: 'none'/);
+test('writing a note never scrolls or moves the page underneath', () => {
+  assert.doesNotMatch(reader + sheet + panels, /scrollIntoView\s*\(/);
+  assert.doesNotMatch(reader, /autoFocus/);
+  assert.match(reader, /commentEditorRef\.current\?\.focus\(\{ preventScroll: true \}\)/);
+  assert.match(style, /\.scroller \{[^}]*overflow-anchor: none/);
+  assert.match(style, /\.bar\.is-writing \{[^}]*bottom: var\(--keyboard-inset, 0px\)/);
 });
 
-test('reader viewport and pagination ignore same-width keyboard resize', () => {
-  assert.doesNotMatch(indexSource, /100dvh/);
-  assert.match(indexSource, /100lvh/);
-  assert.match(readerSource, /Math\.abs\(width - lockedWidthRef\.current\) > 2/);
-  assert.doesNotMatch(readerSource, /lockedHeightRef\.current \* 0\.95/);
+test('the keyboard moves only the editor: same-width resizes never set the pages again', () => {
+  assert.doesNotMatch(style + index, /\d[dls]vh/);
+  assert.match(reader, /Math\.abs\(width - lockedWidthRef\.current\) > 2/);
+  assert.match(reader, /Math\.abs\(width - locked\.width\) <= 80/);
+  assert.match(reader, /isCommentingRef\.current/);
+  assert.match(reader, /setProperty\('--keyboard-inset'/);
 });
 
-test('layout-affecting settings share measurement, rendering, and cache identity', () => {
-  assert.match(readerSource, /paginationLayoutSignature = `fs\$\{readerFontSize\}-lh\$\{readerLineSpacing\}-mg\$\{readerMargin\}`/);
-  assert.match(readerSource, /inner\.style\.lineHeight = String\(chapterTitle \? readerChapterLineHeight : readerLineHeight\)/);
-  assert.match(readerSource, /lineHeight: chapterTitle \? readerChapterLineHeight : readerLineHeight/);
-  assert.match(readerSource, /readerContentWidth = Math\.max\(1, readerSize\.width - readerHorizontalPadding\)/);
+test('what is measured, what is painted and what is cached share one set of rules', () => {
+  assert.match(reader, /paginationLayoutSignature = `fs\$\{readerFontSize\}-lh\$\{readerLineSpacing\}-mg\$\{readerMargin\}-ff/);
+  assert.match(reader, /readerContentWidth = Math\.max\(1, readerSize\.width - readerSidePadding \* 2\)/);
+  for (const rule of ['paraKind(', 'paraClass(', 'paraStyle(', 'gapAfter(', 'CHAPTER_GAP_TOP']) assert.ok(reader.includes(rule) && sheet.includes(rule), rule);
+  const top = Number(/const PAGE_TOP = (\d+)/.exec(reader)[1]);
+  assert.match(style, new RegExp(`\\.sheet \\{[^}]*padding-top: ${top}px`));
 });
 
-test('returning to a populated shelf refreshes without entering blocking loading state', () => {
-  assert.match(readerSource, /loadBooks = async \(blocking = !booksLoadedRef\.current\)/);
-  assert.match(readerSource, /finally\(\(\) => \{ void loadBooks\(false\); \}\)/);
+test('paper, bars and status colour all come from outside: nothing keeps a colour of its own, nothing covers the page with a shade', () => {
+  assert.doesNotMatch(style.replace(/mask-image:[^;]+;/g, ''), /#[0-9a-f]{3,8}\b|rgba?\(|backdrop-filter|box-shadow|text-shadow|blur\(/i);
+  assert.match(reader, /'morrow-coread-mode'[\s\S]{0,200}background: colors\.paper, ink: colors\.ink, colorScheme/);
 });
 
-test('reading toolbar has no duplicate close control', () => {
-  assert.doesNotMatch(readerSource, /<button onClick=\{backToShelf\}/);
-  assert.doesNotMatch(readerSource, /barTimer/);
-  assert.match(readerSource, /setShowBookmarkMenu\(false\); setShowFontPanel\(false\); setShowMoreMenu\(false\)/);
+test('back closes one layer at a time and only then leaves the book', () => {
+  const back = /goBackRef\.current = \(\) => \{([\s\S]*?)\n {4}\};/.exec(reader)[1];
+  const order = ['if (writing)', 'if (thread)', 'if (leaf)', "'morrow-coread-close'"].map((step) => back.indexOf(step));
+  assert.ok(order.every((at, i) => at >= 0 && (i === 0 || at > order[i - 1])), String(order));
+  assert.match(reader, /const depth = \[writing, thread, leaf\]/);
 });
 
-test('reading-note owners are limited to vv, Claude Code, and GPT while resident labels still follow their cards', () => {
-  assert.match(readerSource, /api\.fetchResidents\(\)/);
-  assert.match(readerSource, /card\.id === 'claude-code' \|\| card\.id === 'gpt'/);
-  assert.match(readerSource, /const readingOwnerIds = \['user', 'claude-code', 'gpt'\]/);
-  assert.doesNotMatch(readerSource, /residentCards\.map\(card => card\.id\)/);
+test('reading notes belong to vv, Claude Code and GPT, named after their cards', () => {
+  assert.match(reader, /api\.fetchResidents\(\)/);
+  assert.match(reader, /card\.id === 'claude-code' \|\| card\.id === 'gpt'/);
+  assert.match(panels, /\['user', 'claude-code', 'gpt'\]\.map\(id => \[id, who\(id\)\]/);
 });
 
-test('scroll reader uses a touch-transparent mask edge fade, paged reader does not', () => {
-  assert.match(readerSource, /fade-scroll-top/);
-  assert.match(readerSource, /mask-image: linear-gradient/);
-  assert.match(readerSource, /scroller\.scrollTop > 8/);
-  assert.match(readerSource, /readerMode === 'scroll' \? ' fade-scroll' : ''/);
+test('only the scrolling reader fades at its edges, with a mask that lets touches through', () => {
+  assert.match(reader, /readerMode === 'scroll' \? ' fade-scroll' : ''/);
+  assert.match(reader, /'fade-scroll-top', flowing && scroller\.scrollTop > 8/);
+  assert.match(style, /mask-image: linear-gradient/);
 });
 
-test('stale reply polling filters against the response-time lastSeen ref and book lifetime', () => {
-  assert.match(readerSource, /const currentLastSeen = lastSeenRef\.current/);
-  assert.match(readerSource, /unreadReplies\(d\.replies, currentLastSeen, humanName\)/);
-  assert.match(readerSource, /lastSeenRef\.current = Math\.max\(lastSeenRef\.current, maxId\)/);
-  assert.match(readerSource, /currentBook = false/);
+test('one small request asks for new notes, and only while someone is looking', () => {
+  assert.equal(reader.match(/setInterval\(/g).length, 1);
+  assert.match(reader, /if \(document\.hidden\) return;/);
+  assert.match(reader, /const currentLastSeen = lastSeenRef\.current/);
+  assert.match(reader, /unreadReplies\(d\.replies, currentLastSeen, humanName\)/);
+  assert.match(reader, /currentBook = false/);
 });
 
 test('a stale reply response cannot revive notices already marked read', () => {
   const delayedResponse = [{ id: 11, from_who: 'claude-code', content: '旧的迟到响应' }];
   assert.deepEqual(unreadReplies(delayedResponse, 11, 'human'), []);
   assert.deepEqual(unreadReplies([...delayedResponse, { id: 12, from_who: 'claude-code', content: '真正的新回复' }], 11, 'human').map(reply => reply.id), [12]);
-});
-
-test('keyboard animation moves only the detached editor while preserving reader geometry', () => {
-  assert.doesNotMatch(readerSource, /setKeyboardInset/);
-  assert.match(readerSource, /--keyboard-inset/);
-  assert.match(readerSource, /isCommentingRef\.current/);
-  assert.match(readerSource, /Math\.abs\(width - locked\.width\) <= 80/);
 });

@@ -2,6 +2,31 @@ export function stripReaderHeading(text) {
   return String(text || '').replace(/^#+\s*/, '');
 }
 
+const ENTITY = { quot: '"', apos: "'", lt: '<', gt: '>', amp: '&' };
+export function decodeEntities(text) {
+  return text
+    .replace(/&#(x?)([0-9a-f]+);/gi, (whole, hex, code) => { const point = parseInt(code, hex ? 16 : 10); return point <= 0x10ffff ? String.fromCodePoint(point) : whole; })
+    .replace(/&(quot|apos|lt|gt|amp);/g, (_, name) => ENTITY[name]);
+}
+
+export function isChapterStart(text) {
+  const trimmed = text.trim();
+  const plain = stripReaderHeading(trimmed).trim();
+  if (/^(chapter|book|part|volume|prologue|epilogue)\b/i.test(plain)
+    || /^\u7b2c[\d\s\w\u4e00-\u9fff]{1,20}[\u7ae0\u8282\u5377\u90e8\u7bc7\u56de]/.test(plain)
+    || /^\u7b2c\d+\u7ae0/.test(trimmed)) return true;
+  const heading = trimmed.match(/^(#{1,6})\s+/);
+  return Boolean(heading && heading[1].length <= 2);
+}
+
+// 量的时候和画的时候都问它。有的书整章贴成一大段，开头是「第一章」：那是一章的开始，但不能整段都当章名来排。
+export function paraKind(text) {
+  const plain = stripReaderHeading(text.trim()).trim();
+  const short = plain.length <= 60 && !plain.includes('\n');
+  const chapter = isChapterStart(text);
+  return { chapter, title: chapter && short, heading: short && text.trim().startsWith('#') };
+}
+
 export function readerPageFragments(paragraphs, pageBreaks, pageNumber) {
   if (!Array.isArray(paragraphs) || paragraphs.length === 0 || !Array.isArray(pageBreaks) || pageBreaks.length === 0) return [];
   const page = Math.max(1, Math.min(pageBreaks.length, Number(pageNumber) || 1));

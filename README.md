@@ -13,13 +13,13 @@ AI和人类一起读书，批注写在同一本书的页边。
 - **Epub导入** — 自动识别章节、提取图片和封面
 - **统一坐标制分页** — AI和人类共用同一套服务端分页，批注页码、目录跳转、阅读进度全部对齐
 - **块测量分页** — 按内容行数智能分页，章节边界自动断页，告别"一页几个字"的尴尬
-- **行间批注** — 任意字符 / 单句 / 跨段划线，选中即出轻量操作条；批注与回复写在对应原文下方的页边，形成行间 thread。读者与 Resident 用不同笔迹（赭石 / 青灰 + 缩进差），一眼可分，不是聊天气泡
-- **上下文范围** — 紧凑设置「上下文 · ±N字」（±100 / 300 / 600 / 1200 / 自定义，默认 ±300），持久化到 SQLite `config` 表，供 AI 讨论选区时取上下文（`GET/PUT /v1/settings`、MCP `get_settings`）
+- **划线与旧字迹** — 选中任意字符 / 单句 / 跨段，底下出一条 Write。书是横着印的，批注竖着写，平时从纸底下透出一点；点一下划线，书褪下去，那一处的话和回复浮上来。署名看得出是谁写的
+- **上下文范围** — Type 那一叶里的 Context（±100 / 300 / 600 / 1200 / 自定义，默认 ±300），持久化到 SQLite `config` 表，供 AI 讨论选区时取上下文（`GET/PUT /v1/settings`、MCP `get_settings`）
 - **阅读进度** — 每本书的最后位置持久化到 SQLite，离开或重新打开后恢复
 - **单书签** — 每本书保留一个可更新、可返回的持久书签
 - **IndexedDB缓存** — 分页数据本地缓存，翻页秒开，离线也能回看已读内容
-- **共读状态** — 看到对方读到哪里，收到新批注通知
-- **目录窗口化** — 目录浮层独立窗口，不遮挡阅读内容
+- **共读状态** — 对方写的话几秒内出现在页上，没看过的在页脚提一声
+- **翻出来的几叶** — 目录、排版、笔记、没看过的批注，都是同一张纸，没有遮罩；颜色、字体、明暗跟着外面的 Morrow 走
 - **导出** — 把带批注的书导出为epub或markdown
 - **MCP工具** — AI通过标准MCP协议读书和写批注
 - **零外部依赖** — SQLite数据库，只要能跑Node.js的地方都能用
@@ -161,7 +161,14 @@ lib/
   routes.mjs       — 书籍API路由 + 统一坐标制分页算法
   mcp-tools.mjs    — MCP工具定义与处理
 web/
-  StudyApp.tsx     — React前端（块测量分页阅读器 + 批注 + IndexedDB缓存）
+  StudyApp.tsx     — 翻开的一本书：分页、翻页、划线、写批注
+  PageSheet.tsx    — 一页纸怎么画（印的字、划线、旧字迹）
+  Panels.tsx       — 目录、排版、笔记几叶，点开的那处批注
+  marks.mjs        — 划线的走法、批注归到哪一处（纯函数，有单测）
+  reader-layout.js — 段落怎么切到页上、章名怎么认（纯函数，有单测）
+  host.ts          — 从外面的 Morrow 取主题、字体
+  cache.ts         — IndexedDB
+  paper.css        — 全部样式
   api.ts           — API客户端
   app.tsx          — 入口
 dist/              — 编译产物（vite build 输出，gitignore，不入库）
@@ -178,6 +185,19 @@ Coread 仍是独立的 Node 服务和数据库。默认监听 `3000`；Morrow �
 Coread 服务。构建使用相对资源路径，因此直接打开 Coread 和嵌入 Morrow
 都使用同一份产物。
 
+书架、加书、改书、拿走书、批注送到哪段对话、阅读提醒，都在 Morrow 的
+Palimpsest 页（`web/src/components/Palimpsest.jsx`）；这里只管翻开的那一本。
+单独打开 `/coread/` 时只列书名，点了就能读。两边的约定：
+
+- 地址：`/coread/?book=<id>&note=<批注 id>`，带上 `note` 就翻到那一句。
+- 里面报给外面：`morrow-coread-ready`；`morrow-coread-mode`（`title`、
+  `background`、`ink`、`colorScheme`、`depth`，`depth` 是里面叠开了几层）；
+  `morrow-coread-close`。
+- 外面说给里面：`morrow-coread-open-book`（`bookId`）；`morrow-coread-back`
+  （`depth` 大于 0 时，返回先收里面的一层）。
+- 在外面改过、拿走的书，编号写进 localStorage 的 `coread-stale`，下次翻开时重取。
+- `GET /v1/threads?per_book=N`：每本书最近的几处划线和底下的话，书架顶上那句从这里来。
+
 ---
 
 <a name="english"></a>
@@ -188,7 +208,7 @@ A co-reading room where AI and humans read books together, leaving annotations s
 
 Import an epub, read it in a paginated web reader, highlight passages, write comments — and your AI companion does the same through MCP tools. Both voices live in the margins of the same book.
 
-Features: unified server-side pagination (AI and human see the same page numbers), block-measured page breaks with chapter boundaries, IndexedDB caching for instant page turns, floating TOC window, shared annotations with page-jump links, epub/markdown export, pluggable comment notifications, and MCP tools over stdio/SSE/Streamable HTTP.
+Features: unified server-side pagination (AI and human see the same page numbers), block-measured page breaks with chapter boundaries, IndexedDB caching for instant page turns, underlines whose notes show faintly through the paper and surface when touched, epub/markdown export, pluggable comment notifications, and MCP tools over stdio/SSE/Streamable HTTP.
 
 ### Quick Start
 

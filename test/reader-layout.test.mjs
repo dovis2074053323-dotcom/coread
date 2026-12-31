@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   annotationThreadAnchor,
+  decodeEntities,
+  isChapterStart,
+  paraKind,
   readerPageFragments,
   threadBelongsToFragment,
   virtualPageRange,
@@ -60,4 +63,18 @@ test('scrolling mode keeps a bounded page window for large books', () => {
   assert.deepEqual(virtualPageRange(1, 100000), { start: 1, end: 7 });
   assert.deepEqual(virtualPageRange(50000, 100000), { start: 49997, end: 50003 });
   assert.deepEqual(virtualPageRange(100000, 100000), { start: 99994, end: 100000 });
+});
+
+test('entities left in a book are read as the characters they stand for, once', () => {
+  assert.equal(decodeEntities('&quot;&#8212;&#x2014;&amp;lt;&quot; A&B &unknown;'), '"——&lt;" A&B &unknown;');
+  assert.equal(decodeEntities('&#99999999;'), '&#99999999;');
+});
+
+test('a chapter pasted as one long paragraph starts a page but is not set as a title', () => {
+  assert.deepEqual(paraKind('第一章 雨'), { chapter: true, title: true, heading: false });
+  assert.deepEqual(paraKind(`第一章 雨 ${'下了一整夜。'.repeat(30)}`), { chapter: true, title: false, heading: false });
+  assert.deepEqual(paraKind('第一章 雨\n下了一整夜。'), { chapter: true, title: false, heading: false });
+  assert.deepEqual(paraKind('### 小标题'), { chapter: false, title: false, heading: true });
+  assert.equal(isChapterStart('第二天早上，天晴了。'), false);
+  assert.equal(isChapterStart('Partly cloudy.'), false);
 });

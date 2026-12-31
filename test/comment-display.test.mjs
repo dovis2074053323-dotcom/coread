@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { humanDisplayName, formatCommentTime } from '../web/comment-display.mjs';
+import { noteBy } from '../web/marks.mjs';
 import { unreadReplies } from '../web/reply-poll.mjs';
 
 const readerSource = readFileSync(new URL('../web/StudyApp.tsx', import.meta.url), 'utf8');
@@ -13,7 +14,8 @@ test('missing or legacy human nickname displays as vv without overwriting custom
   assert.equal(humanDisplayName('vv'), 'vv');
   assert.equal(humanDisplayName('小鱼'), '小鱼');
   assert.match(readerSource, /humanDisplayName\(localStorage\.getItem\('coread-human-name'\)\)/);
-  assert.match(readerSource, /lower === 'human' \|\| lower === 'vv'/);
+  assert.equal(noteBy('human', '小鱼'), '小鱼');
+  assert.equal(noteBy('vv', '小鱼'), '小鱼');
 });
 
 test('SQLite UTC and ISO UTC comment timestamps display in local time', () => {
@@ -29,8 +31,8 @@ test('SQLite UTC and ISO UTC comment timestamps display in local time', () => {
     if (oldZone === undefined) delete process.env.TZ;
     else process.env.TZ = oldZone;
   }
-  assert.match(readerSource, /formatCommentTime\(cmt\.created_at\)/);
-  assert.doesNotMatch(readerSource, /cmt\.created_at\?\.slice\(5, 16\)/);
+  assert.match(readerSource, /formatCommentTime\(picked\.created_at\)/);
+  assert.doesNotMatch(readerSource, /created_at\??\.slice\(/);
 });
 
 test('legacy human and vv replies are not misidentified as AI replies after nickname recovery', () => {
