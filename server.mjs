@@ -129,8 +129,9 @@ const server = http.createServer(async (req, res) => {
   });
   if (handled) return;
 
-  // Serve static files from public/
-  let filePath = path.join(__dirname, 'public', req.url === '/' ? 'index.html' : req.url.split('?')[0]);
+  // Serve static files from public/。问号后面的（?book=3&note=16）是给页面自己看的，找文件只认前面那截。
+  const asked = req.url.split('?')[0];
+  let filePath = path.join(__dirname, 'public', asked === '/' ? 'index.html' : asked);
   if (!fs.existsSync(filePath) && !path.extname(filePath)) {
     filePath = path.join(__dirname, 'public', 'index.html');
   }
