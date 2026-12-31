@@ -14,6 +14,11 @@ test('writing a note never scrolls or moves the page underneath', () => {
   assert.match(style, /\.bar\.is-writing \{[^}]*bottom: var\(--keyboard-inset, 0px\)/);
 });
 
+test('half-written words outlive the editor, the book and a refresh', () => {
+  assert.match(reader, /setCommentText\(localStorage\.getItem\(`book-\$\{book\.id\}-draft`\) \|\| ''\)/);
+  assert.match(reader, /if \(commentText\.trim\(\)\) localStorage\.setItem\(key, commentText\); else localStorage\.removeItem\(key\)/);
+});
+
 test('the keyboard moves only the editor: same-width resizes never set the pages again', () => {
   assert.doesNotMatch(style + index, /\d[dls]vh/);
   assert.match(reader, /Math\.abs\(width - lockedWidthRef\.current\) > 2/);

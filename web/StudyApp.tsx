@@ -481,6 +481,7 @@ const StudyApp: React.FC = () => {
         setReadingLoading(true);
         setPage(1); setTotalPages(1); setPageBreaks([{ paraIndex: 0, offset: 0, y: 0 }]); setPaginateProgress(null);
         setAllParas([]); setAllComments([]); setChapters([]); setReturnPoint(null); setNewReplies([]); setError('');
+        setCommentText(localStorage.getItem(`book-${book.id}-draft`) || '');
         putAway();
         setBookmark(book.bookmark_page != null && book.bookmark_paragraph_idx != null ? {
             page: book.bookmark_page,
@@ -1131,6 +1132,12 @@ const StudyApp: React.FC = () => {
     useLayoutEffect(() => {
         if (writing) commentEditorRef.current?.focus({ preventScroll: true });
     }, [writing]);
+    // 写到一半收起来、合上书、app 自己刷新，字都不能丢。存了或者取消了才清。
+    useEffect(() => {
+        if (!activeBook) return;
+        const key = `book-${activeBook.id}-draft`;
+        if (commentText.trim()) localStorage.setItem(key, commentText); else localStorage.removeItem(key);
+    }, [commentText, activeBook?.id]);
 
     const handleAddComment = async (e?: React.FormEvent) => {
         e?.preventDefault();
